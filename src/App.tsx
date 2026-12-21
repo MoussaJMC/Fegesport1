@@ -29,6 +29,7 @@ import HistoireEsportGuineePage from './pages/HistoireEsportGuineePage';
 import EsportGuineePage from './pages/EsportGuineePage';
 import AdminGuard from './components/admin/AdminGuard';
 import LangBootstrap from './components/i18n/LangBootstrap';
+import ScrollToTop from './components/layout/ScrollToTop';
 
 // Admin pages
 import AdminLayout from './pages/admin/AdminLayout';
@@ -95,6 +96,7 @@ function App() {
             needing a reload. Mounted once near the root so every route
             below sees a consistent language. */}
         <LangBootstrap />
+        <ScrollToTop />
         <Routes>
           {/* Admin routes */}
           <Route path="/admin/login" element={<LoginPage />} />

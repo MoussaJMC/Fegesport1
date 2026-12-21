@@ -5,6 +5,7 @@ import { Menu, X, Globe, ChevronDown, User, Video, Shield } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useAuth } from '../../contexts/AuthContext';
 import { useSiteSettings } from '../../hooks/useSiteSettings';
+import { hasEnMirror, isEnPath, toEnPath } from '../../utils/langPath';
 
 interface SubNavItem {
   label: string;
@@ -129,9 +130,16 @@ const Navbar: React.FC = () => {
     navigate('/');
   };
 
+  // When the user is already on an /en mirror, keep nav links on the EN side.
+  const currentIsEn = isEnPath(location.pathname);
+  const navHref = (frPath: string): string =>
+    currentIsEn && hasEnMirror(frPath) ? toEnPath(frPath) : frPath;
+
   const isActive = (path: string): boolean => {
-    if (path === '/') return location.pathname === '/';
-    return location.pathname.startsWith(path);
+    const current = location.pathname;
+    if (path === '/') return current === '/' || current === '/en' || current === '/en/';
+    if (hasEnMirror(path) && current.startsWith(toEnPath(path))) return true;
+    return current.startsWith(path);
   };
 
   // Separate DIRECT from main nav items
@@ -231,7 +239,7 @@ const Navbar: React.FC = () => {
                           {item.submenu.map((subItem: SubNavItem) => (
                             <Link
                               key={subItem.path}
-                              to={subItem.path}
+                              to={navHref(subItem.path)}
                               className={`block px-4 py-2.5 text-sm transition-colors ${
                                 location.pathname === subItem.path
                                   ? 'text-fed-red-500 bg-fed-red-500/5'
@@ -247,7 +255,7 @@ const Navbar: React.FC = () => {
                   </>
                 ) : (
                   <Link
-                    to={item.path}
+                    to={navHref(item.path)}
                     className={`relative px-3 py-2 text-sm font-medium rounded-lg transition-all duration-200 ${
                       isActive(item.path)
                         ? 'text-fed-red-500'
@@ -404,7 +412,7 @@ const Navbar: React.FC = () => {
                                 {item.submenu.map((subItem: SubNavItem) => (
                                   <Link
                                     key={subItem.path}
-                                    to={subItem.path}
+                                    to={navHref(subItem.path)}
                                     className={`block px-4 py-2.5 rounded-xl text-sm font-medium transition-colors ${
                                       location.pathname === subItem.path
                                         ? 'bg-fed-red-500/10 text-fed-red-500'
@@ -421,7 +429,7 @@ const Navbar: React.FC = () => {
                       </>
                     ) : item.path === '/direct' ? (
                       <Link
-                        to={item.path}
+                        to={navHref(item.path)}
                         className={`flex items-center gap-2 px-4 py-3 rounded-xl text-base font-semibold transition-colors ${
                           isActive(item.path)
                             ? 'bg-fed-red-500 text-white'
@@ -436,7 +444,7 @@ const Navbar: React.FC = () => {
                       </Link>
                     ) : (
                       <Link
-                        to={item.path}
+                        to={navHref(item.path)}
                         className={`block px-4 py-3 rounded-xl text-base font-medium transition-colors ${
                           isActive(item.path)
                             ? 'bg-fed-red-500/10 text-fed-red-500'
