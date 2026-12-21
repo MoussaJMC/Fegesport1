@@ -73,6 +73,16 @@ const STATIC_PRERENDER_ROUTES = [
   '/leg',
   '/privacy',
   '/terms',
+  // English mirrors — keep this list in sync with EN_MIRRORED_PATHS in
+  // src/utils/langPath.ts. The <SEO> component emits the bidirectional
+  // hreflang pair for these pages (fr ↔ en ↔ x-default). Only pages
+  // whose copy is fully translated are mirrored; news articles and
+  // events are not, since their Supabase rows are FR-only.
+  '/en',
+  '/en/about',
+  '/en/press-kit',
+  '/en/contact',
+  '/en/esport-guinee',
 ];
 
 // Dynamic routes come from Supabase: every published article and every

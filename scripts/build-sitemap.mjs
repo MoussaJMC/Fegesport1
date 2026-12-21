@@ -71,7 +71,14 @@ function toIsoDate(value) {
   return d.toISOString().slice(0, 10);
 }
 
-function urlBlock({ loc, lastmod, changefreq, priority }) {
+// Mirrors EN_MIRRORED_PATHS in src/utils/langPath.ts. A FR canonical in
+// this list has a matching prerendered English page at /en<path> (with
+// the special case `/` ↔ `/en`); both carry <xhtml:link> alternates so
+// Google clusters them as language variants rather than duplicates.
+const EN_MIRRORED_FR_PATHS = new Set(['/', '/about', '/press-kit', '/contact', '/esport-guinee']);
+const toEnMirror = (frPath) => (frPath === '/' ? '/en' : `/en${frPath}`);
+
+function urlBlock({ loc, lastmod, changefreq, priority, alternates }) {
   const lines = [
     '  <url>',
     `    <loc>${SITE}${loc}</loc>`,
@@ -79,6 +86,11 @@ function urlBlock({ loc, lastmod, changefreq, priority }) {
   ];
   if (changefreq) lines.push(`    <changefreq>${changefreq}</changefreq>`);
   if (priority)   lines.push(`    <priority>${priority}</priority>`);
+  if (alternates) {
+    for (const { hreflang, href } of alternates) {
+      lines.push(`    <xhtml:link rel="alternate" hreflang="${hreflang}" href="${SITE}${href}" />`);
+    }
+  }
   lines.push('  </url>');
   return lines.join('\n');
 }
@@ -125,6 +137,8 @@ const newsLatest = latestUpdatedAt(news);
 const eventsLatest = latestUpdatedAt(events);
 
 let gitMisses = 0;
+// Collect per-route lastmod so the EN mirrors inherit the FR date.
+const staticFrByPath = new Map();
 const staticBlocks = STATIC.map((r) => {
   // Prefer the real editorial date (last commit on the page source).
   // Falls back to today only when git can't resolve the file history
@@ -137,8 +151,40 @@ const staticBlocks = STATIC.map((r) => {
   let lastmod = gitDate || today;
   if (r.loc === '/news') lastmod = pickMaxDate(lastmod, newsLatest);
   if (r.loc === '/events') lastmod = pickMaxDate(lastmod, eventsLatest);
-  return urlBlock({ loc: r.loc, lastmod, changefreq: r.cf, priority: r.p });
+  staticFrByPath.set(r.loc, lastmod);
+  // Pages with a prerendered EN mirror get a bidirectional hreflang pair.
+  const alternates = EN_MIRRORED_FR_PATHS.has(r.loc)
+    ? [
+        { hreflang: 'fr',        href: r.loc },
+        { hreflang: 'en',        href: toEnMirror(r.loc) },
+        { hreflang: 'x-default', href: r.loc },
+      ]
+    : undefined;
+  return urlBlock({ loc: r.loc, lastmod, changefreq: r.cf, priority: r.p, alternates });
 });
+
+// Emit a <url> entry for each English mirror. Priority follows the FR
+// source with a 0.1 reduction so Google treats FR as the primary. The
+// hreflang set is the same as the FR entry, pointing to both languages.
+const enBlocks = [];
+for (const frPath of EN_MIRRORED_FR_PATHS) {
+  const source = STATIC.find((r) => r.loc === frPath);
+  if (!source) continue;
+  const enLoc = toEnMirror(frPath);
+  const lastmod = staticFrByPath.get(frPath) || today;
+  const priority = Math.max(0, parseFloat(source.p) - 0.1).toFixed(1);
+  enBlocks.push(urlBlock({
+    loc: enLoc,
+    lastmod,
+    changefreq: source.cf,
+    priority,
+    alternates: [
+      { hreflang: 'fr',        href: frPath },
+      { hreflang: 'en',        href: enLoc },
+      { hreflang: 'x-default', href: frPath },
+    ],
+  }));
+}
 
 if (gitMisses === STATIC.length) {
   console.warn(
@@ -152,12 +198,13 @@ if (gitMisses === STATIC.length) {
 
 const xml = [
   '<?xml version="1.0" encoding="UTF-8"?>',
-  '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+  '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">',
   '',
-  `  <!-- Generated at build time (${today}). ${news.length} news + ${events.length} events + ${STATIC.length} static routes. /leg excluded (noindex). -->`,
+  `  <!-- Generated at build time (${today}). ${news.length} news + ${events.length} events + ${STATIC.length} FR static routes + ${enBlocks.length} EN mirrors. /leg excluded (noindex). -->`,
   '',
   ...staticBlocks,
   '',
+  ...(enBlocks.length ? ['  <!-- English mirrors (fully translated pages only) -->', ...enBlocks, ''] : []),
   ...(dynamicBlocks.length ? ['  <!-- Dynamic — from Supabase -->', ...dynamicBlocks] : []),
   '',
   '</urlset>',
@@ -166,8 +213,8 @@ const xml = [
 
 await writeFile(OUT, xml, 'utf8');
 
-const totalUrls = STATIC.length + news.length + events.length;
-console.log(`[build-sitemap] wrote dist/sitemap.xml — ${totalUrls} URLs (${STATIC.length} static, ${news.length} news, ${events.length} events)`);
+const totalUrls = STATIC.length + enBlocks.length + news.length + events.length;
+console.log(`[build-sitemap] wrote dist/sitemap.xml — ${totalUrls} URLs (${STATIC.length} FR static, ${enBlocks.length} EN mirrors, ${news.length} news, ${events.length} events)`);
 
 if (!error && news.length < 10) {
   console.warn(`[build-sitemap] WARNING: only ${news.length} published articles — sanity check that this is expected.`);

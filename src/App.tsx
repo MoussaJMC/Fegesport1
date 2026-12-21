@@ -28,6 +28,7 @@ import FederationGuineenneEsportPage from './pages/FederationGuineenneEsportPage
 import HistoireEsportGuineePage from './pages/HistoireEsportGuineePage';
 import EsportGuineePage from './pages/EsportGuineePage';
 import AdminGuard from './components/admin/AdminGuard';
+import LangBootstrap from './components/i18n/LangBootstrap';
 
 // Admin pages
 import AdminLayout from './pages/admin/AdminLayout';
@@ -89,6 +90,11 @@ function App() {
     <ErrorBoundary>
       <div className="flex flex-col min-h-screen">
         <Toaster position="top-right" />
+        {/* Syncs i18n.language with the URL path. A client-side navigation
+            from /about to /en/about switches the UI to English without
+            needing a reload. Mounted once near the root so every route
+            below sees a consistent language. */}
+        <LangBootstrap />
         <Routes>
           {/* Admin routes */}
           <Route path="/admin/login" element={<LoginPage />} />
@@ -175,6 +181,17 @@ function App() {
           <Route path="/privacy" element={<PublicLayout><PrivacyPage /></PublicLayout>} />
           <Route path="/terms" element={<PublicLayout><TermsPage /></PublicLayout>} />
           <Route path="/download-backup" element={<DownloadBackupPage />} />
+
+          {/* English mirrors — same page components, i18n language is
+              switched to EN by <LangBootstrap> as soon as the URL changes.
+              Only pages whose copy is fully bilingual are mirrored. See
+              src/utils/langPath.ts for the authoritative list. */}
+          <Route path="/en" element={<PublicLayout><HomePage /></PublicLayout>} />
+          <Route path="/en/about" element={<PublicLayout><AboutPage /></PublicLayout>} />
+          <Route path="/en/press-kit" element={<PublicLayout><PressKitPage /></PublicLayout>} />
+          <Route path="/en/contact" element={<PublicLayout><ContactPage /></PublicLayout>} />
+          <Route path="/en/esport-guinee" element={<PublicLayout><EsportGuineePage /></PublicLayout>} />
+
           <Route path="*" element={<PublicLayout><NotFoundPage /></PublicLayout>} />
         </Routes>
       </div>
