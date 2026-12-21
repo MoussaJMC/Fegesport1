@@ -75,16 +75,22 @@ const Navbar: React.FC = () => {
     setLangMenuOpen(false);
   }, [location]);
 
-  // Close dropdowns on outside click
+  // Close dropdowns on outside click.
+  // Defer listener attachment by a tick so the same tap that opened the
+  // dropdown doesn't also close it when it bubbles to document.
   useEffect(() => {
+    if (!langMenuOpen && !membershipMenuOpen) return;
     const handleClick = () => {
       setLangMenuOpen(false);
       setMembershipMenuOpen(false);
     };
-    if (langMenuOpen || membershipMenuOpen) {
+    const timer = window.setTimeout(() => {
       document.addEventListener('click', handleClick);
-      return () => document.removeEventListener('click', handleClick);
-    }
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('click', handleClick);
+    };
   }, [langMenuOpen, membershipMenuOpen]);
 
   const navItems = React.useMemo(() => {
@@ -372,7 +378,11 @@ const Navbar: React.FC = () => {
                     {item.submenu ? (
                       <>
                         <button
-                          onClick={() => setMembershipMenuOpen(!membershipMenuOpen)}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            e.nativeEvent.stopImmediatePropagation();
+                            setMembershipMenuOpen((prev) => !prev);
+                          }}
                           className={`w-full text-left px-4 py-3 rounded-xl text-base font-medium flex items-center justify-between transition-colors ${
                             isActive(item.path)
                               ? 'bg-fed-red-500/10 text-fed-red-500'
