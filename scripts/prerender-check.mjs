@@ -39,7 +39,20 @@ const STATIC_ROUTES = [
   '/leg',
   '/privacy',
   '/terms',
+  // English mirrors — must stay in sync with EN_MIRRORED_PATHS in
+  // src/utils/langPath.ts and with vite.config.ts STATIC_PRERENDER_ROUTES.
+  '/en',
+  '/en/about',
+  '/en/press-kit',
+  '/en/contact',
+  '/en/esport-guinee',
 ];
+
+// Routes under /en/* must carry <html lang="en"> and a canonical that
+// matches the EN URL (not the FR one). Centralised here so the check is
+// the authoritative gatekeeper against a regression that would reindex
+// English pages as French duplicates.
+const EN_ROUTES = new Set(['/en', '/en/about', '/en/press-kit', '/en/contact', '/en/esport-guinee']);
 
 // Enumerate dynamic prerendered routes written by @prerenderer under
 // dist/news/<id>/index.html and dist/events/<id>/index.html.
@@ -109,6 +122,21 @@ for (const route of ROUTES) {
   const altMissing = imgs.filter((tag) => !/\balt\s*=/.test(tag));
   if (altMissing.length) {
     errors.push(`${route}: ${altMissing.length} <img> without alt= (first: ${altMissing[0].slice(0, 120)})`);
+  }
+
+  // Language gate: /en/* routes MUST declare English on <html lang> AND
+  // carry a bidirectional hreflang pair. A regression here would let
+  // Google re-cluster the EN mirror as a FR duplicate.
+  if (EN_ROUTES.has(route)) {
+    if (!/<html[^>]+lang=["']en["']/i.test(html)) {
+      errors.push(`${route}: <html lang="en"> missing — EN mirror still claims French`);
+    }
+    if (!/<link[^>]+rel=["']alternate["'][^>]+hreflang=["']fr["']/i.test(html)) {
+      errors.push(`${route}: hreflang="fr" alternate missing — FR counterpart not advertised`);
+    }
+    if (!/<link[^>]+rel=["']alternate["'][^>]+hreflang=["']en["']/i.test(html)) {
+      errors.push(`${route}: hreflang="en" alternate missing — self-alternate not advertised`);
+    }
   }
 }
 

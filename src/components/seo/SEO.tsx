@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useLocation } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { hasEnMirror, isEnPath, stripEnPrefix, toEnPath } from '../../utils/langPath';
 
 interface BreadcrumbItem {
   name: string;
@@ -146,17 +147,21 @@ const SEO: React.FC<SEOProps> = ({
 }) => {
   const location = useLocation();
   const { i18n } = useTranslation();
-  const lang = i18n.language === 'fr' ? 'fr' : 'en';
+  // Path-based lang wins: on /en/* we always claim English, even if i18n
+  // has not yet switched for the current render. This guarantees the
+  // prerendered <html lang="en"> and EN meta tags are correct the first
+  // time Puppeteer serialises the page.
+  const onEnPath = isEnPath(location.pathname);
+  const lang: 'fr' | 'en' = onEnPath ? 'en' : (i18n.language === 'en' ? 'en' : 'fr');
   const fullUrl = `${SITE_URL}${location.pathname}`;
+  const frPath = onEnPath ? stripEnPrefix(location.pathname) : location.pathname;
+  const enPath = toEnPath(frPath);
+  const hasBilingualMirror = hasEnMirror(frPath);
   const finalTitle = title ? `${title} | FEGESPORT` : DEFAULT_TITLE;
   const finalDescription = description || DEFAULT_DESCRIPTION;
   const finalImage = image || DEFAULT_IMAGE;
   const ogLocale = lang === 'fr' ? 'fr_FR' : 'en_US';
   const ogLocaleAlt = lang === 'fr' ? 'en_US' : 'fr_FR';
-  // English variants (?lang=en) are not advertised in the sitemap and the
-  // canonical here already resolves to the FR URL (no ?lang query), so the
-  // duplicate signal is handled by canonical alone. No automatic noindex on
-  // ?lang=en — keeping links followable.
 
   useEffect(() => {
     // <html lang>
@@ -175,12 +180,25 @@ const SEO: React.FC<SEOProps> = ({
         : 'index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1'
     );
 
-    // Canonical — always self-referential to the FR path. The ?lang=en
-    // variant is noindex (above), so it points to the FR canonical by design.
+    // Canonical — self-referential to the current URL (FR or /en/* mirror).
+    // Each language has its own canonical; the hreflang pair below ties
+    // them together so Google clusters them rather than seeing duplicates.
     setLink('canonical', fullUrl);
 
-    // hreflang alternates are intentionally not emitted while the site is
-    // FR-only in the sitemap. They will come back when /en/* URLs ship.
+    // hreflang alternates — emitted only for pages that actually have a
+    // bilingual mirror (see EN_MIRRORED_PATHS in src/utils/langPath.ts).
+    // Writing an alternate to a URL that is not prerendered would tell
+    // Google about a page that never renders in English, so we stay
+    // silent for FR-only routes (news articles, events, legal, etc.).
+    if (hasBilingualMirror) {
+      setLink('alternate', `${SITE_URL}${frPath}`, 'fr');
+      setLink('alternate', `${SITE_URL}${enPath}`, 'en');
+      setLink('alternate', `${SITE_URL}${frPath}`, 'x-default');
+    } else {
+      // Clean up any stale alternates that may have been injected by a
+      // previous route on the same page.
+      document.querySelectorAll('link[rel="alternate"][hreflang]').forEach((el) => el.remove());
+    }
 
     // Open Graph
     setMeta('meta[property="og:title"]', 'content', finalTitle);
@@ -256,6 +274,7 @@ const SEO: React.FC<SEOProps> = ({
     finalTitle, finalDescription, finalImage, fullUrl, keywords, type, noindex,
     schema, breadcrumbs, lang, ogLocale, ogLocaleAlt, imageWidth, imageHeight,
     publishedTime, modifiedTime, author, section, prerenderReady,
+    frPath, enPath, hasBilingualMirror,
   ]);
 
   return null;

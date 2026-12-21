@@ -7,7 +7,20 @@ import { AnalyticsProvider } from './lib/analytics';
 import CookieBanner from './components/cookie/CookieBanner';
 import './index.css';
 import './styles/admin-theme.css';
-import './utils/i18n';
+import i18n from './utils/i18n';
+import { pathLangFromLocation } from './utils/langPath';
+
+// Switch i18n to the URL's language BEFORE React mounts so the very first
+// render Puppeteer serialises is already in the right language. Without
+// this the prerendered /en/press-kit page would snapshot the FR copy and
+// the EN would only paint after the LangBootstrap effect fires — too late
+// for the build-time snapshot.
+if (typeof window !== 'undefined') {
+  const bootLang = pathLangFromLocation(window.location.pathname, window.location.search);
+  if (i18n.language !== bootLang) {
+    i18n.changeLanguage(bootLang);
+  }
+}
 
 // Build-time prerender flag — set by @prerenderer/renderer-puppeteer
 // via `injectProperty: '__PRERENDER__'`. See vite.config.ts.
